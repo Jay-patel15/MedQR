@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+.env*.local
+tsconfig.tsbuildinfo
+
+# Local runtime data & uploaded media (auto-created on run)
+data/
+public/uploads/
+
+# Local editor / design tooling caches
+.hallmark/
+.impeccable/
+unslop-audit.md

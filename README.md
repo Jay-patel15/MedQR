@@ -223,5 +223,5 @@ When you're ready to move from `data/store.json` to PostgreSQL:
 3. Swap the read/write calls in `src/app/api/*`, `src/app/dashboard/page.tsx`, `src/app/admin/page.tsx`, and `src/app/[slug]/page.tsx` to use the already-included [src/lib/supabase.ts](file:///d:/akounting/medical/src/lib/supabase.ts) and [src/lib/supabase-server.ts](file:///d:/akounting/medical/src/lib/supabase-server.ts) clients.
 
 ## Security Note
-- `package.json` started on `next@15.2.0`, which `npm install` flagged for **CVE-2025-66478**. Upgrade to a patched Next.js 15.x release before deploying publicly.
+- `next` is upgraded to `15.5.31` and `react` / `react-dom` to `19.0.9` (patching **CVE-2025-66478** and subsequent Next.js 15.x security advisories).
 - For production deployment in local mode, set a strong `MEDQR_SESSION_SECRET` env var and `COOKIE_SECURE=true` behind HTTPS.

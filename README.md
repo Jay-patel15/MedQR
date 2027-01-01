@@ -119,7 +119,7 @@ flowchart TB
 | `POST` | `/api/rate-items` | Owner / Super Admin | Add rate item |
 | `PATCH` / `DELETE` | `/api/rate-items/[id]` | Owner / Super Admin | Update/toggle or delete rate item |
 | `POST` | `/api/rate-items/bulk` | Owner / Super Admin | Bulk insert parsed CSV/Excel rate rows |
-| `GET` / `POST` | `/api/ai/translate-rates` | Authenticated | Check Free LLM API status or auto-translate English rate items into Marathi & Hindi (optionally persisting missing fields) |
+| `GET` / `POST` | `/api/ai/translate-rates` | Authenticated | Check Gemini AI status or auto-translate English rate items into Marathi & Hindi (optionally persisting missing fields) |
 | `POST` | `/api/medicines` | Owner / Super Admin | Add medicine & update `last_inventory_updated_at` |
 | `PATCH` / `DELETE` | `/api/medicines/[id]` | Owner / Super Admin | Update/toggle stock or delete medicine |
 | `POST` | `/api/medicines/bulk` | Owner / Super Admin | Bulk insert parsed CSV/Excel medicine rows |
@@ -196,21 +196,22 @@ The universal auto-importer ([src/lib/csv-import.ts](file:///d:/akounting/medica
 
 ---
 
-## Free LLM API Setup (AI Marathi & Hindi Auto-Translation)
+## Gemini API Setup — Google AI Studio (AI Marathi & Hindi Auto-Translation)
 
-MedQR includes a reusable server-side client ([src/lib/free-llm.ts](file:///d:/akounting/medical/src/lib/free-llm.ts)) compatible with your local **Free LLM API** Anthropic-style gateway (`POST /v1/messages`).
+MedQR uses the **Google Gemini API** (via **Google AI Studio**) for AI-powered Marathi and Hindi auto-translation of rate list items.
 
-Create `.env.local` from [.env.example](file:///d:/akounting/medical/.env.example):
+1. Go to [Google AI Studio](https://aistudio.google.com/apikey) and create an API key.
+2. Add your key to `.env.local` (create it from [.env.example](file:///d:/akounting/medical/.env.example)):
 
 ```env
-FREELLM_BASE_URL=http://127.0.0.1:31415
-FREELLM_AUTH_TOKEN=your-freellmapi-token
-FREELLM_MODEL=google/gemma-4-26b-a4b-it:free
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
-- If `FREELLM_*` variables are unset, MedQR automatically falls back to `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_MODEL`.
-- If you run `npm run dev` in a shell that already exports those env vars, no extra token copy is needed.
-- Inside **Dashboard → Rate List**, clinics/hospitals/labs can click **Auto-Translate (MR & HI)** on a single item or **Translate Missing (N)** to batch-fill missing Marathi and Hindi names via `POST /api/ai/translate-rates`.
+3. Restart the dev server (`npm run dev`).
+4. Inside **Dashboard → Rate List**, clinics, hospitals, and labs can click **Auto-Translate (MR & HI)** on a single item or **Translate Missing (N)** to batch-fill missing Marathi and Hindi names via `POST /api/ai/translate-rates`.
+
+> Never commit `.env.local` or expose `GEMINI_API_KEY` on the client side — keep all Gemini API calls server-side inside API routes.
 
 ---
 

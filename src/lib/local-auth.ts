@@ -17,21 +17,27 @@ async function getSessionSecret(): Promise<string> {
   }
   if (cachedSecret) return cachedSecret;
 
-  await fs.mkdir(DATA_DIR, { recursive: true });
   try {
-    const existing = (await fs.readFile(SECRET_PATH, "utf8")).trim();
-    if (existing.length >= 32) {
-      cachedSecret = existing;
-      return existing;
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    try {
+      const existing = (await fs.readFile(SECRET_PATH, "utf8")).trim();
+      if (existing.length >= 32) {
+        cachedSecret = existing;
+        return existing;
+      }
+    } catch {
+      // Generate a fresh secret below.
     }
-  } catch {
-    // Generate a fresh secret below.
-  }
 
-  const generated = crypto.randomBytes(32).toString("hex");
-  await fs.writeFile(SECRET_PATH, generated, "utf8");
-  cachedSecret = generated;
-  return generated;
+    const generated = crypto.randomBytes(32).toString("hex");
+    await fs.writeFile(SECRET_PATH, generated, "utf8");
+    cachedSecret = generated;
+    return generated;
+  } catch {
+    // Fallback for read-only environments when MEDQR_SESSION_SECRET is unset.
+    cachedSecret = crypto.randomBytes(32).toString("hex");
+    return cachedSecret;
+  }
 }
 
 function signPayload(payloadB64: string, secret: string): string {

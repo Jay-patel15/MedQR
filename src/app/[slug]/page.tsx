@@ -29,6 +29,9 @@ async function loadEstablishmentBySlug(slug: string): Promise<{
   isDemo: boolean;
   isSuspended: boolean;
 } | null> {
+  // Ignore static asset probes like /favicon.ico or /robots.txt
+  if (!slug || slug.includes(".")) return null;
+
   const store = await readStore();
   const establishment = store.establishments.find((e) => e.slug === slug);
   if (!establishment) return null;

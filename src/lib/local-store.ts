@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type {
   Establishment,
@@ -35,7 +36,17 @@ export interface LocalStoreData {
   subscriptions: Subscription[];
 }
 
-export const DATA_DIR = path.join(process.cwd(), "data");
+export const IS_SERVERLESS_RUNTIME = Boolean(
+  process.env.VERCEL ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.NETLIFY
+);
+
+export const DATA_DIR =
+  process.env.MEDQR_DATA_DIR ||
+  (IS_SERVERLESS_RUNTIME
+    ? path.join(os.tmpdir(), "medqr-data")
+    : path.join(process.cwd(), "data"));
 export const STORE_PATH = path.join(DATA_DIR, "store.json");
 
 export const DEMO_ACCOUNTS = [
@@ -285,25 +296,52 @@ function buildInitialSeed(): LocalStoreData {
 
 let writeLock: Promise<unknown> = Promise.resolve();
 let initPromise: Promise<void> | null = null;
+let memoryStore: LocalStoreData | null = null;
+let useMemoryOnly = false;
+
+function isReadOnlyFsError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException)?.code;
+  return code === "EROFS" || code === "EACCES" || code === "EPERM";
+}
+
+function getMemoryStore(): LocalStoreData {
+  if (!memoryStore) {
+    memoryStore = buildInitialSeed();
+  }
+  return memoryStore;
+}
 
 async function ensureStoreFile(): Promise<void> {
+  if (useMemoryOnly) {
+    getMemoryStore();
+    return;
+  }
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
-    await fs.mkdir(DATA_DIR, { recursive: true });
     try {
-      await fs.access(STORE_PATH);
-    } catch {
-      const seed = buildInitialSeed();
-      const tmpPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-      await fs.writeFile(tmpPath, JSON.stringify(seed, null, 2), "utf8");
+      await fs.mkdir(DATA_DIR, { recursive: true });
       try {
-        await fs.rename(tmpPath, STORE_PATH);
-      } catch {
-        // Another worker may have just created store.json — clean up temp file.
-        await fs.unlink(tmpPath).catch(() => {});
         await fs.access(STORE_PATH);
+      } catch {
+        const seed = buildInitialSeed();
+        const tmpPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
+        await fs.writeFile(tmpPath, JSON.stringify(seed, null, 2), "utf8");
+        try {
+          await fs.rename(tmpPath, STORE_PATH);
+        } catch {
+          // Another worker may have just created store.json — clean up temp file.
+          await fs.unlink(tmpPath).catch(() => {});
+          await fs.access(STORE_PATH);
+        }
       }
+    } catch (err) {
+      if (isReadOnlyFsError(err)) {
+        useMemoryOnly = true;
+        getMemoryStore();
+        return;
+      }
+      throw err;
     }
   })().catch((err) => {
     initPromise = null;
@@ -315,13 +353,23 @@ async function ensureStoreFile(): Promise<void> {
 
 export async function readStore(): Promise<LocalStoreData> {
   await ensureStoreFile();
+  if (useMemoryOnly) {
+    return structuredClone(getMemoryStore());
+  }
   try {
     const raw = await fs.readFile(STORE_PATH, "utf8");
     return JSON.parse(raw) as LocalStoreData;
   } catch (err) {
+    if (isReadOnlyFsError(err)) {
+      useMemoryOnly = true;
+      return structuredClone(getMemoryStore());
+    }
     if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
       initPromise = null;
       await ensureStoreFile();
+      if (useMemoryOnly) {
+        return structuredClone(getMemoryStore());
+      }
       const raw = await fs.readFile(STORE_PATH, "utf8");
       return JSON.parse(raw) as LocalStoreData;
     }
@@ -335,9 +383,22 @@ export async function mutateStore<T>(
   const run = async () => {
     const data = await readStore();
     const result = await mutator(data);
-    const tmpPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-    await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
-    await fs.rename(tmpPath, STORE_PATH);
+    if (useMemoryOnly) {
+      memoryStore = data;
+      return result;
+    }
+    try {
+      const tmpPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
+      await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
+      await fs.rename(tmpPath, STORE_PATH);
+    } catch (err) {
+      if (isReadOnlyFsError(err)) {
+        useMemoryOnly = true;
+        memoryStore = data;
+        return result;
+      }
+      throw err;
+    }
     return result;
   };
 
